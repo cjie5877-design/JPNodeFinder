@@ -1,0 +1,62 @@
+# 编译 JPNodeFinder 并打包未签名 IPA（供 AltStore / Sideloadly 自签名安装）
+#
+# 触发方式：推送到 main 分支，或在 GitHub 网页上点 Actions → Build IPA → Run workflow
+# 产物：在 Actions 页面下载 JPNodeFinder-ipa.zip，解压得到 JPNodeFinder.ipa
+#
+# 说明：
+# - 这里编出来的是「未签名」IPA（CODE_SIGNING_ALLOWED=NO），因为 CI 里没有你的
+#   Apple ID。未签名 IPA 不能直接装，要用 AltStore 或 Sideloadly 在你电脑上
+#   用你自己的免费 Apple ID 签名后再装到手机（免费证书 7 天有效，AltStore 可自动续签）。
+# - App 没有用任何需要付费证书的权限（无推送、无 App Group、无关联域名），
+#   所以未签名包 + 免费 Apple ID 自签名这条路是通的。
+
+name: Build IPA
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - name: 拉取代码
+        uses: actions/checkout@v4
+
+      - name: 选择 Xcode
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+
+      - name: 显示 Xcode 版本
+        run: xcodebuild -version
+
+      - name: 编译并归档（不签名）
+        run: |
+          xcodebuild -project ios/JPNodeFinder.xcodeproj \
+            -scheme JPNodeFinder \
+            -configuration Release \
+            -sdk iphoneos \
+            -archivePath build/JPNodeFinder.xcarchive \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            archive
+
+      - name: 打包 IPA
+        run: |
+          APP_PATH="build/JPNodeFinder.xcarchive/Products/Applications/JPNodeFinder.app"
+          ls -la "$APP_PATH"
+          mkdir -p Payload
+          cp -r "$APP_PATH" Payload/
+          zip -r JPNodeFinder.ipa Payload
+          ls -lh JPNodeFinder.ipa
+          rm -rf Payload
+
+      - name: 上传 IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: JPNodeFinder-ipa
+          path: JPNodeFinder.ipa
+          retention-days: 30
