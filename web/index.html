@@ -1,0 +1,588 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>日本节点搜索（网页版）</title>
+<style>
+  * { box-sizing: border-box; }
+  body { font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; margin: 0; padding: 12px; background: #f2f2f7; color: #111; }
+  h1 { font-size: 20px; margin: 4px 0 2px; }
+  .sub { color: #666; font-size: 13px; margin-bottom: 12px; }
+  .card { background: #fff; border-radius: 12px; padding: 14px; margin-bottom: 12px; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+  .btn { display: block; width: 100%; padding: 13px; margin: 6px 0; border: none; border-radius: 10px; font-size: 16px; font-weight: 600; cursor: pointer; }
+  .btn-primary { background: #007aff; color: #fff; }
+  .btn-secondary { background: #e9e9ee; color: #111; }
+  .btn:disabled { opacity: .45; }
+  .row { display: flex; justify-content: space-between; align-items: center; padding: 6px 0; border-bottom: 1px solid #eee; font-size: 14px; }
+  .row:last-child { border-bottom: none; }
+  .muted { color: #666; font-size: 12px; }
+  .lat { font-weight: 700; }
+  .lat.good { color: #34c759; } .lat.mid { color: #ff9500; } .lat.bad { color: #ff3b30; } .lat.na { color: #999; }
+  .badge { display: inline-block; background: #eef; color: #335; border-radius: 5px; padding: 1px 6px; font-size: 11px; margin-right: 4px; }
+  .node { padding: 9px 0; border-bottom: 1px solid #eee; }
+  .node:last-child { border-bottom: none; }
+  .node .nm { font-size: 14px; font-weight: 600; word-break: break-all; }
+  .node .meta { font-size: 12px; color: #666; word-break: break-all; }
+  .node .top { display: flex; justify-content: space-between; gap: 8px; }
+  input[type=text] { width: 100%; padding: 10px; border: 1px solid #ccc; border-radius: 8px; font-size: 14px; }
+  textarea { width: 100%; height: 120px; padding: 8px; border: 1px solid #ccc; border-radius: 8px; font-size: 12px; font-family: monospace; }
+  .progress { height: 8px; background: #e5e5ea; border-radius: 4px; overflow: hidden; margin: 8px 0; }
+  .progress > div { height: 100%; background: #007aff; width: 0%; }
+  details { font-size: 14px; }
+  details summary { cursor: pointer; font-weight: 600; padding: 4px 0; }
+  .warn { background: #fff8e1; border: 1px solid #ffe082; border-radius: 10px; padding: 10px 12px; font-size: 13px; margin-bottom: 12px; }
+  .toggle { display: flex; align-items: center; gap: 8px; font-size: 15px; padding: 4px 0; }
+</style>
+</head>
+<body>
+<h1>🇯🇵 日本节点搜索</h1>
+<div class="sub">从 GitHub 免费订阅里找日本节点 → 实测延迟 → 生成小火箭 / Clash 订阅</div>
+
+<div class="warn">⚠️ 免费节点随时失效，打不开就重新拉取、重新测速。浏览器测速是近似值（受浏览器限制），App 内测速更准确。</div>
+
+<div class="card">
+  <button class="btn btn-primary" id="btnFetch">1. 获取节点</button>
+  <button class="btn btn-primary" id="btnTest" disabled>2. 测速并排序</button>
+  <div class="progress" id="progWrap" style="display:none"><div id="progBar"></div></div>
+  <div class="muted" id="status">还没拉取。点「获取节点」开始。</div>
+  <label class="toggle"><input type="checkbox" id="onlyJP" checked> 仅显示日本节点</label>
+  <div class="muted" id="counts"></div>
+</div>
+
+<div class="card">
+  <details open>
+    <summary>节点来源（GitHub 免费订阅）</summary>
+    <div id="srcList" style="margin-top:6px"></div>
+    <div style="margin-top:10px">
+      <input type="text" id="customURL" placeholder="粘贴自己的订阅地址（https://…），可加多个，换行分隔">
+      <button class="btn btn-secondary" id="btnAddCustom" style="margin-top:6px">添加自定义订阅</button>
+    </div>
+  </details>
+</div>
+
+<div class="card">
+  <button class="btn btn-secondary" id="btnCopySub" disabled>复制订阅（base64）</button>
+  <button class="btn btn-secondary" id="btnDlSub" disabled>下载订阅文件（.txt）</button>
+  <button class="btn btn-secondary" id="btnDlClash" disabled>下载 Clash 配置（.yaml）</button>
+  <button class="btn btn-secondary" id="btnCopyClash" disabled>复制 Clash 配置</button>
+  <div class="muted" style="margin-top:6px">订阅内容 / Clash 配置预览：</div>
+  <textarea id="preview" readonly placeholder="测速完成后，这里会显示生成的订阅内容"></textarea>
+</div>
+
+<div class="card">
+  <div style="font-weight:700;margin-bottom:6px">节点（按延迟排序）</div>
+  <div id="nodeList"><span class="muted">还没有节点。</span></div>
+</div>
+
+<div class="card">
+  <details>
+    <summary>怎么导入小火箭 / Clash</summary>
+    <p><b>小火箭：</b>点「下载订阅文件」，用 Safari 下载后，在文件 App 里点这个 .txt，选「用小火箭打开」；或者点「复制订阅」，打开小火箭 → 右上角 ＋ → 类型选 Subscribe → 把内容粘贴到 URL 栏 → 保存。导入后点测速，选延迟最低的节点。</p>
+    <p><b>Clash / Clash Mi：</b>点「下载 Clash 配置」，把 jp-nodes-clash.yaml 导入 Clash。配置里已有 JP-FAST 分组（自动测速选最快）。</p>
+  </details>
+</div>
+
+<script>
+"use strict";
+// ================= 订阅源（2026-12-03 实测有效） =================
+const SOURCES = [
+  { label: "Au1rxx 日本专区", url: "https://raw.githubusercontent.com/Au1rxx/free-vpn-subscriptions/main/output/by-country/v2ray-base64-JP.txt", format: "base64", jpOnly: true,  note: "整个文件都是日本节点，每天更新" },
+  { label: "Au1rxx 全部节点", url: "https://raw.githubusercontent.com/Au1rxx/free-vpn-subscriptions/main/output/v2ray-base64.txt", format: "base64", jpOnly: false, note: "全量 1600+ 节点，自动筛日本" },
+  { label: "Barabama 合并订阅", url: "https://raw.githubusercontent.com/Barabama/FreeNodes/refs/heads/main/nodes/merged.txt", format: "base64", jpOnly: false, note: "1400+ 节点，含 80+ 日本节点" },
+  { label: "Pawdroid 免费节点", url: "https://raw.githubusercontent.com/Pawdroid/Free-servers/main/sub", format: "base64", jpOnly: false, note: "20k stars，6 小时更新" },
+  { label: "free-nodes 免费节点", url: "https://raw.githubusercontent.com/free-nodes/v2rayfree/main/sub", format: "base64", jpOnly: false, note: "15k stars，每日更新" },
+  { label: "snakem982 节点池", url: "https://raw.githubusercontent.com/snakem982/proxypool/main/source/v2ray-2.txt", format: "plain", jpOnly: false, note: "明文订阅" },
+  { label: "zhuhaiuk 免费节点", url: "https://raw.githubusercontent.com/zhuhaiuk/free-nodes/main/nodes.txt", format: "plain", jpOnly: false, note: "每小时更新" },
+];
+let customSources = [];
+let allNodes = [];
+let onlyJP = true;
+
+// ================= base64 工具 =================
+function b64decode(str) {
+  let t = str.trim().replace(/-/g, "+").replace(/_/g, "/");
+  while (t.length % 4) t += "=";
+  try {
+    const bin = atob(t);
+    const bytes = Uint8Array.from(bin, c => c.charCodeAt(0));
+    return new TextDecoder("utf-8").decode(bytes);
+  } catch (e) { return null; }
+}
+function b64encode(str) {
+  const bytes = new TextEncoder().encode(str);
+  let bin = "";
+  bytes.forEach(b => bin += String.fromCharCode(b));
+  return btoa(bin);
+}
+function decodeSubscription(text) {
+  const t = text.trim();
+  if (!t) return "";
+  if (t.includes("://") || t.startsWith("proxies:")) return t;
+  const d = b64decode(t);
+  if (d && d.includes("://")) return d;
+  return t;
+}
+
+// ================= 日本判断 =================
+const JP_WORDS = ["日本","🇯🇵","japan","东京","tokyo","大阪","osaka","名古屋","nagoya","京都","kyoto","福冈","fukuoka","札幌","sapporo","横滨","yokohama","神户","kobe","冲绳","okinawa","仙台","sendai","广岛","hiroshima","jp-","-jp","_jp"," jp","(jp","[jp"];
+function isJPName(name) {
+  const l = (name || "").toLowerCase();
+  return JP_WORDS.some(w => l.includes(w));
+}
+
+// ================= 链接解析 =================
+function splitURI(line) {
+  const i = line.indexOf("://");
+  if (i < 0) return null;
+  let rest = line.slice(i + 3);
+  let name = "";
+  const h = rest.indexOf("#");
+  if (h >= 0) { name = decodeURIComponentSafe(rest.slice(h + 1)); rest = rest.slice(0, h); }
+  let query = {};
+  const q = rest.indexOf("?");
+  if (q >= 0) {
+    rest.slice(q + 1).split("&").forEach(pair => {
+      const kv = pair.split("=");
+      if (kv.length === 2) query[decodeURIComponentSafe(kv[0])] = decodeURIComponentSafe(kv[1]);
+    });
+    rest = rest.slice(0, q);
+  }
+  let userinfo = "";
+  const at = rest.lastIndexOf("@");
+  if (at >= 0) { userinfo = rest.slice(0, at); rest = rest.slice(at + 1); }
+  let host = rest, port = 443;
+  if (host.startsWith("[")) {
+    const c = host.indexOf("]");
+    if (c >= 0) {
+      const after = host.slice(c + 1);
+      host = host.slice(1, c);
+      if (after.startsWith(":")) port = parseInt(after.slice(1), 10) || 443;
+    }
+  } else {
+    const c = host.lastIndexOf(":");
+    if (c >= 0) {
+      const p = parseInt(host.slice(c + 1), 10);
+      if (!isNaN(p)) { port = p; host = host.slice(0, c); }
+    }
+  }
+  host = host.replace(/^\[|\]$/g, "");
+  if (!host) return null;
+  return { userinfo, host, port, query, name };
+}
+function decodeURIComponentSafe(s) {
+  try { return decodeURIComponent(s); } catch (e) { return s; }
+}
+function parseVMess(line) {
+  const payload = line.slice("vmess://".length).split("#")[0];
+  const json = b64decode(payload);
+  if (!json) return null;
+  try {
+    const o = JSON.parse(json);
+    if (!o.add) return null;
+    return { proto: "vmess", server: o.add, port: parseInt(o.port, 10) || 0,
+             name: (o.ps || "").trim() || ("VMess-" + o.add), raw: line, fields: o };
+  } catch (e) { return null; }
+}
+function parseSS(line) {
+  let rest = line.slice("ss://".length);
+  let name = "";
+  const h = rest.indexOf("#");
+  if (h >= 0) { name = decodeURIComponentSafe(rest.slice(h + 1)); rest = rest.slice(0, h); }
+  let hostPort = "";
+  let cred = null;
+  if (rest.includes("@")) {
+    const at = rest.lastIndexOf("@");
+    const left = rest.slice(0, at);
+    hostPort = rest.slice(at + 1);
+    const dec = b64decode(left);
+    if (dec && dec.includes(":")) { const kv = dec.split(":"); cred = { method: kv[0], password: kv.slice(1).join(":") }; }
+    else if (left.includes(":")) { const kv = left.split(":"); cred = { method: kv[0], password: kv.slice(1).join(":") }; }
+  } else {
+    const dec = b64decode(rest);
+    if (!dec) return null;
+    const at = dec.lastIndexOf("@");
+    if (at < 0) return null;
+    hostPort = dec.slice(at + 1);
+    const c = dec.slice(0, at).split(":");
+    if (c.length >= 2) cred = { method: c[0], password: c.slice(1).join(":") };
+  }
+  const c = hostPort.lastIndexOf(":");
+  if (c < 0) return null;
+  const host = hostPort.slice(0, c).replace(/^\[|\]$/g, "");
+  const port = parseInt(hostPort.slice(c + 1), 10);
+  if (!host || isNaN(port)) return null;
+  return { proto: "ss", server: host, port, name: name || ("SS-" + host), raw: line, cred };
+}
+function parseSSR(line) {
+  const dec = b64decode(line.slice("ssr://".length));
+  if (!dec) return null;
+  const main = dec.split("/?")[0].split(":");
+  if (main.length < 6) return null;
+  const host = main[0], port = parseInt(main[1], 10);
+  if (!host || isNaN(port)) return null;
+  let name = "";
+  const m = dec.match(/remarks=([^&]*)/);
+  if (m) { const n = b64decode(m[1]); if (n) name = n; }
+  return { proto: "ssr", server: host, port, name: name || ("SSR-" + host), raw: line };
+}
+function parseLink(line, sourceLabel, jpOnly) {
+  const scheme = line.split("://")[0].toLowerCase();
+  let n = null;
+  if (["vless","trojan","hysteria2","hy2","hysteria","tuic"].includes(scheme)) {
+    const p = splitURI(line);
+    if (!p) return null;
+    const proto = scheme === "hy2" ? "hysteria2" : scheme;
+    n = { proto, server: p.host, port: p.port, name: p.name || (proto.toUpperCase() + "-" + p.host), raw: line, parts: p };
+  } else if (scheme === "vmess") {
+    n = parseVMess(line);
+  } else if (scheme === "ss") {
+    n = parseSS(line);
+  } else if (scheme === "ssr") {
+    n = parseSSR(line);
+  } else return null;
+  if (!n) return null;
+  n.source = sourceLabel;
+  n.isJP = jpOnly || isJPName(n.name);
+  n.latency = null; // null=未测，-1=不通，>=0=毫秒
+  return n;
+}
+function parseSubscription(text, source) {
+  const plain = decodeSubscription(text);
+  const out = [];
+  plain.split("\n").forEach(line => {
+    line = line.trim();
+    if (!line || !line.includes("://")) return;
+    const n = parseLink(line, source.label, source.jpOnly);
+    if (n) out.push(n);
+  });
+  return out;
+}
+function mergeDedupe(lists) {
+  const best = new Map();
+  lists.flat().forEach(n => {
+    const k = n.proto + "|" + n.server.toLowerCase() + "|" + n.port;
+    const old = best.get(k);
+    if (!old || (!old.isJP && n.isJP)) best.set(k, n);
+  });
+  return [...best.values()];
+}
+
+// ================= 测速（浏览器近似：TCP 连通时间） =================
+function measureLatency(host, port, timeoutMs) {
+  timeoutMs = timeoutMs || 5000;
+  return new Promise(resolve => {
+    const start = performance.now();
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+    fetch("http://" + host + ":" + port + "/", { mode: "no-cors", signal: ctrl.signal, cache: "no-store" })
+      .then(() => { clearTimeout(timer); resolve(Math.max(1, Math.round(performance.now() - start))); })
+      .catch(err => {
+        clearTimeout(timer);
+        const ms = Math.round(performance.now() - start);
+        // 快速失败（拒绝连接/重置）= 主机可达，用耗时做近似延迟；超时 = 不通
+        if (err && err.name === "AbortError") resolve(-1);
+        else if (ms >= timeoutMs - 100) resolve(-1);
+        else resolve(Math.max(1, ms));
+      });
+  });
+}
+async function testAll(nodes, onProgress) {
+  const BATCH = 12, TIMEOUT = 5000;
+  let done = 0;
+  for (let i = 0; i < nodes.length; i += BATCH) {
+    const batch = nodes.slice(i, i + BATCH);
+    await Promise.all(batch.map(async n => {
+      n.latency = await measureLatency(n.server, n.port, TIMEOUT);
+      done++;
+      if (onProgress) onProgress(done, nodes.length);
+    }));
+  }
+  return nodes;
+}
+function sortByLatency(nodes) {
+  return nodes.slice().sort((a, b) => {
+    const ka = a.latency == null ? 1e9 : (a.latency < 0 ? 1e9 - 1 : a.latency);
+    const kb = b.latency == null ? 1e9 : (b.latency < 0 ? 1e9 - 1 : b.latency);
+    return ka - kb || (a.name < b.name ? -1 : 1);
+  });
+}
+
+// ================= 导出 =================
+function subscriptionText(nodes) {
+  return nodes.map(n => n.raw).join("\n") + "\n";
+}
+function yq(s) {
+  return '"' + String(s).replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/\n/g, " ").replace(/\r/g, " ") + '"';
+}
+function clashProxyEntry(n, name) {
+  const scheme = n.raw.split("://")[0].toLowerCase();
+  const L = [];
+  if (scheme === "vless") {
+    const p = n.parts; if (!p) return null;
+    const tls = (p.query.security || "") === "tls";
+    const net = p.query.type || "tcp";
+    const sni = p.query.sni || p.query.host || n.server;
+    L.push("  - name: " + yq(name)); L.push("    type: vless");
+    L.push("    server: " + yq(n.server)); L.push("    port: " + n.port);
+    L.push("    uuid: " + yq(p.userinfo)); L.push("    tls: " + tls);
+    if (tls) L.push("    servername: " + yq(sni));
+    if (p.query.flow) L.push("    flow: " + yq(p.query.flow));
+    L.push("    network: " + yq(net));
+    if (net === "ws") {
+      L.push("    ws-opts:"); L.push("      path: " + yq(p.query.path || "/"));
+      L.push("      headers:"); L.push("        Host: " + yq(p.query.host || n.server));
+    } else if (net === "grpc") {
+      L.push("    grpc-opts:"); L.push("      grpc-service-name: " + yq(p.query.serviceName || ""));
+    }
+    return L.join("\n");
+  }
+  if (scheme === "vmess") {
+    const f = n.fields; if (!f) return null;
+    const net = String(f.net || "tcp").toLowerCase();
+    const tls = (f.tls || "") === "tls";
+    const sni = f.sni || f.host || n.server;
+    const host = (f.host || "") === "" ? n.server : f.host;
+    L.push("  - name: " + yq(name)); L.push("    type: vmess");
+    L.push("    server: " + yq(n.server)); L.push("    port: " + n.port);
+    L.push("    uuid: " + yq(f.id || "")); L.push("    alterId: " + (parseInt(f.aid, 10) || 0));
+    L.push("    cipher: auto"); L.push("    tls: " + tls);
+    if (tls) L.push("    servername: " + yq(sni));
+    L.push("    network: " + yq(net));
+    if (net === "ws") {
+      L.push("    ws-opts:"); L.push("      path: " + yq(f.path || "/"));
+      L.push("      headers:"); L.push("        Host: " + yq(host));
+    }
+    return L.join("\n");
+  }
+  if (scheme === "trojan") {
+    const p = n.parts; if (!p) return null;
+    const net = p.query.type || "tcp";
+    L.push("  - name: " + yq(name)); L.push("    type: trojan");
+    L.push("    server: " + yq(n.server)); L.push("    port: " + n.port);
+    L.push("    password: " + yq(p.userinfo)); L.push("    sni: " + yq(p.query.sni || n.server));
+    L.push("    network: " + yq(net));
+    if (net === "ws") {
+      L.push("    ws-opts:"); L.push("      path: " + yq(p.query.path || "/"));
+      L.push("      headers:"); L.push("        Host: " + yq(p.query.host || n.server));
+    }
+    return L.join("\n");
+  }
+  if (scheme === "ss") {
+    if (!n.cred) return null;
+    L.push("  - name: " + yq(name)); L.push("    type: ss");
+    L.push("    server: " + yq(n.server)); L.push("    port: " + n.port);
+    L.push("    cipher: " + yq(n.cred.method)); L.push("    password: " + yq(n.cred.password));
+    return L.join("\n");
+  }
+  if (scheme === "hysteria2" || scheme === "hy2") {
+    const p = n.parts; if (!p) return null;
+    L.push("  - name: " + yq(name)); L.push("    type: hysteria2");
+    L.push("    server: " + yq(n.server)); L.push("    port: " + n.port);
+    L.push("    password: " + yq(p.userinfo)); L.push("    sni: " + yq(p.query.sni || n.server));
+    return L.join("\n");
+  }
+  if (scheme === "tuic") {
+    const p = n.parts; if (!p) return null;
+    const parts = p.userinfo.split(":");
+    L.push("  - name: " + yq(name)); L.push("    type: tuic");
+    L.push("    server: " + yq(n.server)); L.push("    port: " + n.port);
+    L.push("    uuid: " + yq(parts[0] || "")); L.push("    password: " + yq(parts.slice(1).join(":") || ""));
+    L.push("    sni: " + yq(p.query.sni || n.server));
+    return L.join("\n");
+  }
+  return null;
+}
+function clashYAML(nodes, groupName) {
+  groupName = groupName || "JP-FAST";
+  const used = {};
+  const uniqueName = base => {
+    const b = (base || "node").trim() || "node";
+    if (used[b] == null) { used[b] = 1; return b; }
+    used[b]++; return b + "-" + used[b];
+  };
+  const entries = [], names = [];
+  let skipped = 0;
+  nodes.forEach(n => {
+    const name = uniqueName(n.name);
+    const e = clashProxyEntry(n, name);
+    if (!e) { skipped++; return; }
+    entries.push(e); names.push(name);
+  });
+  const out = [
+    "port: 7890", "socks-port: 7891", "allow-lan: false", "mode: rule", "log-level: info", "ipv6: false",
+    "dns:", "  enable: true", "  ipv6: false",
+    "  nameserver:", "    - 223.5.5.5", "    - 119.29.29.29",
+    "  fallback:", "    - 8.8.8.8", "    - 1.1.1.1",
+    "proxies:", ...entries,
+    "proxy-groups:",
+    "  - name: " + yq(groupName),
+    "    type: url-test",
+    "    url: http://www.gstatic.com/generate_204",
+    "    interval: 300",
+    "    proxies:",
+    ...names.map(n => "      - " + yq(n)),
+    "rules:",
+    "  - GEOIP,CN,DIRECT",
+    "  - MATCH," + groupName,
+  ];
+  return { yaml: out.join("\n") + "\n", skipped };
+}
+
+// ================= 界面 =================
+const $ = id => document.getElementById(id);
+function visibleNodes() {
+  const list = onlyJP ? allNodes.filter(n => n.isJP) : allNodes;
+  return sortByLatency(list);
+}
+function latClass(ms) {
+  if (ms == null) return "na";
+  if (ms < 0) return "bad";
+  if (ms < 150) return "good";
+  if (ms < 400) return "mid";
+  return "bad";
+}
+function latText(ms) {
+  if (ms == null) return "未测";
+  if (ms < 0) return "不通";
+  return ms + " ms";
+}
+function renderSources(counts) {
+  const all = SOURCES.concat(customSources);
+  $("srcList").innerHTML = all.map(s => {
+    const c = counts && counts[s.label] != null ? counts[s.label] + " 个" : "";
+    return `<div class="row"><div><div>${s.label}</div><div class="muted">${s.note}</div></div><div>${c}</div></div>`;
+  }).join("");
+}
+function renderNodes() {
+  const list = visibleNodes();
+  const show = list.slice(0, 200);
+  $("nodeList").innerHTML = show.length ? show.map(n => `
+    <div class="node"><div class="top">
+      <div><div class="nm">${escapeHtml(n.name)}</div>
+      <div class="meta"><span class="badge">${n.proto.toUpperCase()}</span>${escapeHtml(n.server)}:${n.port}</div>
+      <div class="meta">来源：${escapeHtml(n.source)}</div></div>
+      <div class="lat ${latClass(n.latency)}">${latText(n.latency)}</div>
+    </div></div>`).join("")
+    + (list.length > 200 ? `<div class="muted">只显示前 200 个，导出包含全部 ${list.length} 个。</div>` : "")
+    : `<span class="muted">还没有节点。</span>`;
+  const jp = allNodes.filter(n => n.isJP).length;
+  const ok = list.filter(n => (n.latency || -1) >= 0).length;
+  $("counts").textContent = `节点总数 ${allNodes.length} · 日本 ${jp} · 当前显示 ${list.length} 个 · 测速可用 ${ok} 个`;
+}
+function escapeHtml(s) {
+  return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+function refreshExportButtons() {
+  const has = visibleNodes().length > 0;
+  ["btnCopySub","btnDlSub","btnDlClash","btnCopyClash"].forEach(id => $(id).disabled = !has);
+  if (has) {
+    const sub = subscriptionText(visibleNodes());
+    $("preview").value = sub.slice(0, 2000) + (sub.length > 2000 ? "\n…（共 " + visibleNodes().length + " 个节点）" : "");
+  }
+}
+function download(filename, text) {
+  const blob = new Blob([text], { type: "text/plain;charset=utf-8" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+}
+async function copyText(text, okMsg) {
+  try {
+    await navigator.clipboard.writeText(text);
+    alert(okMsg || "已复制");
+  } catch (e) {
+    const ta = document.createElement("textarea");
+    ta.value = text; document.body.appendChild(ta); ta.select();
+    document.execCommand("copy"); ta.remove();
+    alert(okMsg || "已复制");
+  }
+}
+
+$("onlyJP").addEventListener("change", e => { onlyJP = e.target.checked; renderNodes(); refreshExportButtons(); });
+$("btnAddCustom").addEventListener("click", () => {
+  const v = $("customURL").value.trim();
+  if (!v) return;
+  v.split("\n").map(s => s.trim()).filter(s => s.startsWith("http")).forEach(u => {
+    if (!customSources.some(s => s.url === u)) {
+      customSources.push({ label: "自定义订阅", url: u, format: "base64", jpOnly: false, note: "用户添加" });
+    }
+  });
+  $("customURL").value = "";
+  renderSources();
+  alert("已添加自定义订阅，下次点「获取节点」时会一起拉取。");
+});
+
+$("btnFetch").addEventListener("click", async () => {
+  $("btnFetch").disabled = true;
+  $("btnTest").disabled = true;
+  $("status").textContent = "正在拉取订阅…";
+  const all = SOURCES.concat(customSources);
+  const counts = {};
+  const lists = [];
+  await Promise.all(all.map(async s => {
+    try {
+      const r = await fetch(s.url, { cache: "no-store" });
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      const text = await r.text();
+      const nodes = parseSubscription(text, s);
+      counts[s.label] = (counts[s.label] || 0) + nodes.length;
+      lists.push(nodes);
+    } catch (e) {
+      counts[s.label] = 0;
+    }
+  }));
+  allNodes = mergeDedupe(lists);
+  allNodes.forEach(n => { if (isJPName(n.name)) n.isJP = true; });
+  renderSources(counts);
+  renderNodes();
+  refreshExportButtons();
+  const jp = allNodes.filter(n => n.isJP).length;
+  $("status").textContent = `拉取完成：共 ${allNodes.length} 个节点，其中日本 ${jp} 个。接下来点「测速并排序」。`;
+  $("btnFetch").disabled = false;
+  $("btnTest").disabled = allNodes.length === 0;
+});
+
+$("btnTest").addEventListener("click", async () => {
+  const targets = visibleNodes();
+  if (!targets.length) return;
+  $("btnTest").disabled = true;
+  $("btnFetch").disabled = true;
+  $("progWrap").style.display = "block";
+  $("status").textContent = "测速中…（浏览器测速是近似值，仅供参考）";
+  await testAll(targets, (done, total) => {
+    $("progBar").style.width = Math.round(done / total * 100) + "%";
+    $("status").textContent = `测速中 ${done}/${total}…`;
+    renderNodes();
+  });
+  renderNodes();
+  refreshExportButtons();
+  const ok = targets.filter(n => (n.latency || -1) >= 0).length;
+  $("status").textContent = `测速完成：${targets.length} 个节点中 ${ok} 个可达，已按延迟排序。延迟最低的在最上面。`;
+  $("progWrap").style.display = "none";
+  $("btnTest").disabled = false;
+  $("btnFetch").disabled = false;
+});
+
+$("btnCopySub").addEventListener("click", () => {
+  copyText(b64encode(subscriptionText(visibleNodes())), "订阅内容（base64）已复制，去小火箭添加订阅时粘贴");
+});
+$("btnDlSub").addEventListener("click", () => {
+  download("jp-nodes-sub.txt", subscriptionText(visibleNodes()));
+});
+$("btnDlClash").addEventListener("click", () => {
+  const r = clashYAML(visibleNodes());
+  if (r.skipped > 0) alert("已生成 Clash 配置，" + r.skipped + " 个 Clash 不支持的节点已跳过（仍在订阅文件里）");
+  download("jp-nodes-clash.yaml", r.yaml);
+});
+$("btnCopyClash").addEventListener("click", () => {
+  const r = clashYAML(visibleNodes());
+  copyText(r.yaml, "Clash 配置已复制");
+});
+
+renderSources();
+</script>
+</body>
+</html>
