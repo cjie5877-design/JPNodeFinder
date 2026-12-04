@@ -32,7 +32,7 @@ struct ContentView: View {
                 exportSection
                 nodesSection
             }
-            .navigationTitle("日本节点搜索")
+            .navigationTitle("节点搜索")
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Button("使用说明") { showHelp = true }
@@ -62,7 +62,7 @@ struct ContentView: View {
             HStack {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("节点总数：\(vm.allNodes.count)")
-                    Text("日本节点：\(vm.allNodes.filter { $0.isJP }.count)")
+                    Text("\(vm.selectedRegion.displayName)节点：\(vm.visibleNodes.count)")
                     Text("测速可用：\(vm.reachableCount)")
                     if let date = vm.lastFetchDate {
                         Text("更新于 \(date.formatted(date: .abbreviated, time: .shortened))")
@@ -107,11 +107,16 @@ struct ContentView: View {
                 ProgressView(value: Double(vm.testDone), total: Double(max(vm.testTotal, 1)))
             }
 
-            Toggle("仅显示日本节点", isOn: $vm.onlyJP)
+            Picker("地区", selection: $vm.selectedRegion) {
+                ForEach(Region.pickerCases) { region in
+                    Text(region.displayName).tag(region)
+                }
+            }
+            .pickerStyle(.menu)
         } header: {
             Text("操作")
         } footer: {
-            Text("先点「获取节点」拉取 GitHub 免费订阅，再点「测速并排序」实测每个节点的延迟，延迟最低的排在最前面。")
+            Text("先选地区（日本 / 台湾 / 香港 / 新加坡 / 韩国，都是离中国近的，延迟低），再点「获取节点」拉取 GitHub 免费订阅，然后点「测速并排序」实测每个节点的延迟，延迟最低的排在最前面。选「全部」会显示所有地区的节点。")
         }
     }
 
@@ -186,7 +191,7 @@ struct ContentView: View {
             .disabled(vm.visibleNodes.isEmpty)
 
             Button {
-                shareFile(content: vm.subscriptionPlain(), filename: "jp-nodes-sub.txt")
+                shareFile(content: vm.subscriptionPlain(), filename: "\(vm.selectedRegion.code)-nodes-sub.txt")
             } label: {
                 Label("分享订阅文件（.txt）", systemImage: "square.and.arrow.up")
             }
@@ -198,7 +203,7 @@ struct ContentView: View {
                     toast = "已生成 Clash 配置，\(skipped) 个 Clash 不支持的节点已跳过（仍在订阅文件里）"
                     showToast = true
                 }
-                shareFile(content: yaml, filename: "jp-nodes-clash.yaml")
+                shareFile(content: yaml, filename: "\(vm.selectedRegion.code)-nodes-clash.yaml")
             } label: {
                 Label("分享 Clash 配置（.yaml）", systemImage: "square.and.arrow.up")
             }
@@ -293,7 +298,7 @@ struct HelpView: View {
         NavigationStack {
             List {
                 Section("这个 App 是干嘛的") {
-                    Text("从 GitHub 上公开的免费节点订阅里，把日本节点找出来，逐个实测延迟，按延迟从低到高排好，再生成小火箭和 Clash 都能用的订阅 / 配置文件。")
+                    Text("从 GitHub 上公开的免费节点订阅里，把离中国近的地区（日本、台湾、香港、新加坡、韩国）的节点找出来，逐个实测延迟，按延迟从低到高排好，再生成小火箭和 Clash 都能用的订阅 / 配置文件。")
                 }
                 Section("小火箭（Shadowrocket）怎么导入") {
                     Text("方法一（推荐）：点「分享订阅文件」，在分享菜单里选「小火箭」，会自动导入全部节点。")
@@ -301,8 +306,8 @@ struct HelpView: View {
                     Text("导入后在小火箭里点「测速」，选延迟最低的节点，打开开关就能用。")
                 }
                 Section("Clash / Clash Mi 怎么导入") {
-                    Text("点「分享 Clash 配置」，把 jp-nodes-clash.yaml 文件保存到手机，再在 Clash 里导入这个配置文件。")
-                    Text("配置里已经有一个 JP-FAST 分组（自动测速选最快），打开 Clash 开关就能用。")
+                    Text("点「分享 Clash 配置」，把配置文件保存到手机，再在 Clash 里导入。")
+                    Text("配置里已经有一个自动测速选最快的分组（日本是 JP-FAST，台湾是 TW-FAST，香港是 HK-FAST，新加坡是 SG-FAST，韩国是 KR-FAST），打开 Clash 开关就能用。")
                 }
                 Section("注意") {
                     Text("免费节点是别人分享的，随时可能失效、变慢。今天能用的节点，明天可能就不能用了。打不开就重新点「获取节点」和「测速」，换一批。")

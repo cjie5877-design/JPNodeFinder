@@ -7,7 +7,10 @@ import SwiftUI
 class NodeFinderViewModel: ObservableObject {
 
     @Published var allNodes: [ProxyNode] = []
-    @Published var onlyJP = true
+    /// 当前选的地区（默认日本，存在手机里，下次打开还记得）
+    @Published var selectedRegion: Region = Region(rawValue: UserDefaults.standard.string(forKey: "selectedRegion") ?? "") ?? .japan {
+        didSet { UserDefaults.standard.set(selectedRegion.rawValue, forKey: "selectedRegion") }
+    }
     @Published var isFetching = false
     @Published var isTesting = false
     @Published var fetchLog: [String] = []
@@ -25,17 +28,29 @@ class NodeFinderViewModel: ObservableObject {
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { $0.hasPrefix("http") }
             .map {
-                NodeSource(label: "自定义订阅", url: $0, format: .base64, jpOnly: false,
+                NodeSource(label: "自定义订阅", url: $0, format: .base64, regionOnly: nil,
                            note: "用户自己添加的订阅")
             }
     }
 
     var allSources: [NodeSource] { NodeSources.builtIn + customSources }
 
-    /// 当前要显示 / 导出的节点（按开关过滤 + 按延迟排序）
+    /// 当前要显示 / 导出的节点（按所选地区过滤 + 按延迟排序）
     var visibleNodes: [ProxyNode] {
-        let list = onlyJP ? allNodes.filter { $0.isJP } : allNodes
+        let list: [ProxyNode]
+        if selectedRegion == .all {
+            list = allNodes
+        } else {
+            list = allNodes.filter { $0.region == selectedRegion }
+        }
         return LatencyTester.sortByLatency(list)
+    }
+
+    /// 各地区节点数（状态栏用）
+    var regionCounts: [Region: Int] {
+        var counts: [Region: Int] = [:]
+        for n in allNodes { counts[n.region, default: 0] += 1 }
+        return counts
     }
 
     var reachableCount: Int {
@@ -67,13 +82,18 @@ class NodeFinderViewModel: ObservableObject {
         }
 
         var merged = NodeParser.mergeAndDedupe(parsedLists)
-        // 重新按名字判断一次日本节点（合并后去重可能丢了 jpOnly 的标记）
+        // 没认出地区的，再按名字判断一次（合并后去重可能丢了来源文件的地区标记）
         for i in merged.indices {
-            if NodeSources.isJPName(merged[i].name) { merged[i].isJP = true }
+            if merged[i].region == .unknown {
+                merged[i].region = NodeSources.detectRegion(merged[i].name)
+            }
         }
         allNodes = merged
         lastFetchDate = Date()
-        fetchLog.append("共 \(merged.count) 个节点，其中日本 \(merged.filter { $0.isJP }.count) 个")
+        let detail = Region.pickerCases.filter { $0 != .all }
+            .map { "\($0.rawValue)\(regionCounts[$0, default: 0])" }
+            .joined(separator: " / ")
+        fetchLog.append("共 \(merged.count) 个节点，\(detail)")
     }
 
     private func fetchOne(_ src: NodeSource) async -> [ProxyNode] {
@@ -130,6 +150,6 @@ class NodeFinderViewModel: ObservableObject {
     }
 
     func clashYAML() -> (yaml: String, skipped: Int) {
-        SubscriptionExporter.clashYAML(nodes: exportNodes())
+        SubscriptionExporter.clashYAML(nodes: exportNodes(), groupName: selectedRegion.groupName)
     }
 }

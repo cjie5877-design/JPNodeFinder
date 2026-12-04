@@ -43,27 +43,27 @@ enum NodeParser {
 
     // MARK: 入口
 
-    /// 解析一个订阅源，返回节点列表（已按来源标记 isJP）
+    /// 解析一个订阅源，返回节点列表（已按来源标记地区）
     static func parseSubscription(_ text: String, source: NodeSource) -> [ProxyNode] {
         let plain = decodeSubscription(text)
         var nodes: [ProxyNode] = []
         for rawLine in plain.components(separatedBy: .newlines) {
             let line = rawLine.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !line.isEmpty, line.contains("://") else { continue }
-            if let node = parseLink(line, source: source.label, jpOnly: source.jpOnly) {
+            if let node = parseLink(line, source: source.label, regionOnly: source.regionOnly) {
                 nodes.append(node)
             }
         }
         return nodes
     }
 
-    /// 多个源合并 + 去重（同一协议+服务器+端口只留一个，优先保留名字带日本标记的）
+    /// 多个源合并 + 去重（同一协议+服务器+端口只留一个，优先保留能认出地区的）
     static func mergeAndDedupe(_ lists: [[ProxyNode]]) -> [ProxyNode] {
         var best: [String: ProxyNode] = [:]
         for list in lists {
             for node in list {
                 if let old = best[node.dedupKey] {
-                    if !old.isJP && node.isJP { best[node.dedupKey] = node }
+                    if old.region == .unknown && node.region != .unknown { best[node.dedupKey] = node }
                 } else {
                     best[node.dedupKey] = node
                 }
@@ -74,18 +74,18 @@ enum NodeParser {
 
     // MARK: 单条链接解析
 
-    static func parseLink(_ line: String, source: String, jpOnly: Bool) -> ProxyNode? {
+    static func parseLink(_ line: String, source: String, regionOnly: Region?) -> ProxyNode? {
         guard let schemeEnd = line.range(of: "://") else { return nil }
         let scheme = String(line[..<schemeEnd.lowerBound]).lowercased()
         switch scheme {
         case "vless", "trojan", "hysteria2", "hy2", "hysteria", "tuic":
-            return parseURIStyle(line, scheme: scheme, source: source, jpOnly: jpOnly)
+            return parseURIStyle(line, scheme: scheme, source: source, regionOnly: regionOnly)
         case "vmess":
-            return parseVMess(line, source: source, jpOnly: jpOnly)
+            return parseVMess(line, source: source, regionOnly: regionOnly)
         case "ss":
-            return parseSS(line, source: source, jpOnly: jpOnly)
+            return parseSS(line, source: source, regionOnly: regionOnly)
         case "ssr":
-            return parseSSR(line, source: source, jpOnly: jpOnly)
+            return parseSSR(line, source: source, regionOnly: regionOnly)
         default:
             return nil
         }
@@ -160,20 +160,20 @@ enum NodeParser {
         return URIParts(userinfo: userinfo, host: host, port: port, query: query, name: name)
     }
 
-    private static func parseURIStyle(_ line: String, scheme: String, source: String, jpOnly: Bool) -> ProxyNode? {
+    private static func parseURIStyle(_ line: String, scheme: String, source: String, regionOnly: Region?) -> ProxyNode? {
         guard let p = splitURI(line) else { return nil }
         let proto = scheme == "hy2" ? "hysteria2" : scheme
         let displayName = p.name.isEmpty ? "\(proto.uppercased())-\(p.host)" : p.name
-        let isJP = jpOnly || NodeSources.isJPName(displayName)
+        let region = regionOnly ?? NodeSources.detectRegion(displayName)
         return ProxyNode(
             name: displayName, proto: proto, server: p.host, port: p.port,
-            rawLink: line, source: source, latencyMs: nil, isJP: isJP
+            rawLink: line, source: source, latencyMs: nil, region: region
         )
     }
 
     // MARK: VMess（vmess://base64(JSON)）
 
-    private static func parseVMess(_ line: String, source: String, jpOnly: Bool) -> ProxyNode? {
+    private static func parseVMess(_ line: String, source: String, regionOnly: Region?) -> ProxyNode? {
         let payload = String(line.dropFirst("vmess://".count))
         let b64 = payload.components(separatedBy: "#").first ?? payload
         guard let jsonData = base64Decode(b64),
@@ -187,16 +187,16 @@ enum NodeParser {
         else { return nil }
         let name = (obj["ps"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         let displayName = name.isEmpty ? "VMess-\(host)" : name
-        let isJP = jpOnly || NodeSources.isJPName(displayName)
+        let region = regionOnly ?? NodeSources.detectRegion(displayName)
         return ProxyNode(
             name: displayName, proto: "vmess", server: host, port: port,
-            rawLink: line, source: source, latencyMs: nil, isJP: isJP
+            rawLink: line, source: source, latencyMs: nil, region: region
         )
     }
 
     // MARK: Shadowsocks
 
-    private static func parseSS(_ line: String, source: String, jpOnly: Bool) -> ProxyNode? {
+    private static func parseSS(_ line: String, source: String, regionOnly: Region?) -> ProxyNode? {
         var rest = String(line.dropFirst("ss://".count))
         var name = ""
         if let hashIdx = rest.firstIndex(of: "#") {
@@ -223,16 +223,16 @@ enum NodeParser {
         let host = String(hostPort[..<colonIdx]).trimmingCharacters(in: CharacterSet(charactersIn: "[]"))
         guard let port = Int(hostPort[hostPort.index(after: colonIdx)...]), !host.isEmpty else { return nil }
         let displayName = name.isEmpty ? "SS-\(host)" : name
-        let isJP = jpOnly || NodeSources.isJPName(displayName)
+        let region = regionOnly ?? NodeSources.detectRegion(displayName)
         return ProxyNode(
             name: displayName, proto: "ss", server: host, port: port,
-            rawLink: line, source: source, latencyMs: nil, isJP: isJP
+            rawLink: line, source: source, latencyMs: nil, region: region
         )
     }
 
     // MARK: SSR（ssr://base64(server:port:proto:method:obfs:base64pass/?remarks=..)）
 
-    private static func parseSSR(_ line: String, source: String, jpOnly: Bool) -> ProxyNode? {
+    private static func parseSSR(_ line: String, source: String, regionOnly: Region?) -> ProxyNode? {
         let payload = String(line.dropFirst("ssr://".count))
         guard let decoded = base64DecodeString(payload) else { return nil }
         let main = decoded.components(separatedBy: "/?").first ?? decoded
@@ -248,10 +248,10 @@ enum NodeParser {
             if let n = base64DecodeString(remB64), !n.isEmpty { name = n }
         }
         let displayName = name.isEmpty ? "SSR-\(host)" : name
-        let isJP = jpOnly || NodeSources.isJPName(displayName)
+        let region = regionOnly ?? NodeSources.detectRegion(displayName)
         return ProxyNode(
             name: displayName, proto: "ssr", server: host, port: port,
-            rawLink: line, source: source, latencyMs: nil, isJP: isJP
+            rawLink: line, source: source, latencyMs: nil, region: region
         )
     }
 
