@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>日本节点搜索（网页版）</title>
+<title>附近节点搜索（网页版）</title>
 <style>
   * { box-sizing: border-box; }
   body { font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; margin: 0; padding: 12px; background: #f2f2f7; color: #111; }
@@ -36,8 +36,8 @@
 </style>
 </head>
 <body>
-<h1>🇯🇵 日本节点搜索</h1>
-<div class="sub">从 GitHub 免费订阅里找日本节点 → 实测延迟 → 生成小火箭 / Clash 订阅</div>
+<h1>🌐 附近节点搜索</h1>
+<div class="sub">从 GitHub 免费订阅里找离中国近的节点（日本 / 台湾 / 香港 / 新加坡 / 韩国）→ 实测延迟 → 生成小火箭 / Clash 订阅</div>
 
 <div class="warn">⚠️ 免费节点随时失效，打不开就重新拉取、重新测速。浏览器测速是近似值（受浏览器限制），App 内测速更准确。</div>
 
@@ -46,7 +46,16 @@
   <button class="btn btn-primary" id="btnTest" disabled>2. 测速并排序</button>
   <div class="progress" id="progWrap" style="display:none"><div id="progBar"></div></div>
   <div class="muted" id="status">还没拉取。点「获取节点」开始。</div>
-  <label class="toggle"><input type="checkbox" id="onlyJP" checked> 仅显示日本节点</label>
+  <label class="toggle">地区：
+    <select id="regionSel" style="font-size:15px;padding:6px;border-radius:8px;border:1px solid #ccc">
+      <option value="japan" selected>🇯🇵 日本</option>
+      <option value="taiwan">🇹🇼 台湾</option>
+      <option value="hongKong">🇭🇰 香港</option>
+      <option value="singapore">🇸🇬 新加坡</option>
+      <option value="korea">🇰🇷 韩国</option>
+      <option value="all">🌐 全部</option>
+    </select>
+  </label>
   <div class="muted" id="counts"></div>
 </div>
 
@@ -79,25 +88,40 @@
   <details>
     <summary>怎么导入小火箭 / Clash</summary>
     <p><b>小火箭：</b>点「下载订阅文件」，用 Safari 下载后，在文件 App 里点这个 .txt，选「用小火箭打开」；或者点「复制订阅」，打开小火箭 → 右上角 ＋ → 类型选 Subscribe → 把内容粘贴到 URL 栏 → 保存。导入后点测速，选延迟最低的节点。</p>
-    <p><b>Clash / Clash Mi：</b>点「下载 Clash 配置」，把 jp-nodes-clash.yaml 导入 Clash。配置里已有 JP-FAST 分组（自动测速选最快）。</p>
+    <p><b>Clash / Clash Mi：</b>点「下载 Clash 配置」，把配置文件导入 Clash。配置里已有自动测速选最快的分组（日本 JP-FAST、台湾 TW-FAST、香港 HK-FAST、新加坡 SG-FAST、韩国 KR-FAST）。</p>
   </details>
 </div>
 
 <script>
 "use strict";
-// ================= 订阅源（2026-12-03 实测有效） =================
+// ================= 地区（离中国近的，延迟低） =================
+const REGIONS = {
+  all:       { name: "全部",   code: "all", group: "NEAR-FAST" },
+  japan:     { name: "日本",   code: "jp",  group: "JP-FAST" },
+  taiwan:    { name: "台湾",   code: "tw",  group: "TW-FAST" },
+  hongKong:  { name: "香港",   code: "hk",  group: "HK-FAST" },
+  singapore: { name: "新加坡", code: "sg",  group: "SG-FAST" },
+  korea:     { name: "韩国",   code: "kr",  group: "KR-FAST" },
+};
+
+// ================= 订阅源（2026-12-03 实测有效，地区源 2026-12-04 验过 HTTP 200） =================
 const SOURCES = [
-  { label: "Au1rxx 日本专区", url: "https://raw.githubusercontent.com/Au1rxx/free-vpn-subscriptions/main/output/by-country/v2ray-base64-JP.txt", format: "base64", jpOnly: true,  note: "整个文件都是日本节点，每天更新" },
-  { label: "Au1rxx 全部节点", url: "https://raw.githubusercontent.com/Au1rxx/free-vpn-subscriptions/main/output/v2ray-base64.txt", format: "base64", jpOnly: false, note: "全量 1600+ 节点，自动筛日本" },
-  { label: "Barabama 合并订阅", url: "https://raw.githubusercontent.com/Barabama/FreeNodes/refs/heads/main/nodes/merged.txt", format: "base64", jpOnly: false, note: "1400+ 节点，含 80+ 日本节点" },
-  { label: "Pawdroid 免费节点", url: "https://raw.githubusercontent.com/Pawdroid/Free-servers/main/sub", format: "base64", jpOnly: false, note: "20k stars，6 小时更新" },
-  { label: "free-nodes 免费节点", url: "https://raw.githubusercontent.com/free-nodes/v2rayfree/main/sub", format: "base64", jpOnly: false, note: "15k stars，每日更新" },
-  { label: "snakem982 节点池", url: "https://raw.githubusercontent.com/snakem982/proxypool/main/source/v2ray-2.txt", format: "plain", jpOnly: false, note: "明文订阅" },
-  { label: "zhuhaiuk 免费节点", url: "https://raw.githubusercontent.com/zhuhaiuk/free-nodes/main/nodes.txt", format: "plain", jpOnly: false, note: "每小时更新" },
+  { label: "Au1rxx 日本专区", url: "https://raw.githubusercontent.com/Au1rxx/free-vpn-subscriptions/main/output/by-country/v2ray-base64-JP.txt", format: "base64", regionOnly: "japan",  note: "整个文件都是日本节点，每天更新" },
+  { label: "Au1rxx 台湾专区", url: "https://raw.githubusercontent.com/Au1rxx/free-vpn-subscriptions/main/output/by-country/v2ray-base64-TW.txt", format: "base64", regionOnly: "taiwan",  note: "整个文件都是台湾节点，每天更新" },
+  { label: "Au1rxx 香港专区", url: "https://raw.githubusercontent.com/Au1rxx/free-vpn-subscriptions/main/output/by-country/v2ray-base64-HK.txt", format: "base64", regionOnly: "hongKong",  note: "整个文件都是香港节点，每天更新" },
+  { label: "Au1rxx 新加坡专区", url: "https://raw.githubusercontent.com/Au1rxx/free-vpn-subscriptions/main/output/by-country/v2ray-base64-SG.txt", format: "base64", regionOnly: "singapore",  note: "整个文件都是新加坡节点，每天更新" },
+  { label: "Au1rxx 韩国专区", url: "https://raw.githubusercontent.com/Au1rxx/free-vpn-subscriptions/main/output/by-country/v2ray-base64-KR.txt", format: "base64", regionOnly: "korea",  note: "整个文件都是韩国节点，每天更新" },
+  { label: "Au1rxx 全部节点", url: "https://raw.githubusercontent.com/Au1rxx/free-vpn-subscriptions/main/output/v2ray-base64.txt", format: "base64", regionOnly: null, note: "全量 1600+ 节点，自动按名字筛地区" },
+  { label: "Barabama 合并订阅", url: "https://raw.githubusercontent.com/Barabama/FreeNodes/refs/heads/main/nodes/merged.txt", format: "base64", regionOnly: null, note: "1400+ 节点，每天更新" },
+  { label: "Pawdroid 免费节点", url: "https://raw.githubusercontent.com/Pawdroid/Free-servers/main/sub", format: "base64", regionOnly: null, note: "20k stars，6 小时更新" },
+  { label: "free-nodes 免费节点", url: "https://raw.githubusercontent.com/free-nodes/v2rayfree/main/sub", format: "base64", regionOnly: null, note: "15k stars，每日更新" },
+  { label: "snakem982 节点池", url: "https://raw.githubusercontent.com/snakem982/proxypool/main/source/v2ray-2.txt", format: "plain", regionOnly: null, note: "明文订阅" },
+  { label: "zhuhaiuk 免费节点", url: "https://raw.githubusercontent.com/zhuhaiuk/free-nodes/main/nodes.txt", format: "plain", regionOnly: null, note: "每小时更新" },
 ];
 let customSources = [];
 let allNodes = [];
-let onlyJP = true;
+let selectedRegion = localStorage.getItem("selectedRegion") || "japan";
+if (!REGIONS[selectedRegion]) selectedRegion = "japan";
 
 // ================= base64 工具 =================
 function b64decode(str) {
@@ -124,11 +148,20 @@ function decodeSubscription(text) {
   return t;
 }
 
-// ================= 日本判断 =================
-const JP_WORDS = ["日本","🇯🇵","japan","东京","tokyo","大阪","osaka","名古屋","nagoya","京都","kyoto","福冈","fukuoka","札幌","sapporo","横滨","yokohama","神户","kobe","冲绳","okinawa","仙台","sendai","广岛","hiroshima","jp-","-jp","_jp"," jp","(jp","[jp"];
-function isJPName(name) {
+// ================= 地区判断（按名字里的国家/城市标记） =================
+const REGION_WORDS = {
+  japan: ["日本","🇯🇵","japan","东京","tokyo","大阪","osaka","名古屋","nagoya","京都","kyoto","福冈","fukuoka","札幌","sapporo","横滨","yokohama","神户","kobe","冲绳","okinawa","仙台","sendai","广岛","hiroshima","jp-","-jp","_jp"," jp","(jp","[jp"],
+  taiwan: ["台湾","🇹🇼","taiwan","台北","taipei","台中","taichung","高雄","kaohsiung","台南","tainan","tw-","-tw","_tw"," tw","(tw","[tw"],
+  hongKong: ["香港","🇭🇰","hongkong","hong kong","hk-","-hk","_hk"," hk","(hk","[hk"],
+  singapore: ["新加坡","🇸🇬","singapore","sg-","-sg","_sg"," sg","(sg","[sg"],
+  korea: ["韩国","🇰🇷","korea","首尔","seoul","釜山","busan","kr-","-kr","_kr"," kr","(kr","[kr"],
+};
+function detectRegion(name) {
   const l = (name || "").toLowerCase();
-  return JP_WORDS.some(w => l.includes(w));
+  for (const key of ["japan","taiwan","hongKong","singapore","korea"]) {
+    if (REGION_WORDS[key].some(w => l.includes(w))) return key;
+  }
+  return "unknown";
 }
 
 // ================= 链接解析 =================
@@ -226,7 +259,7 @@ function parseSSR(line) {
   if (m) { const n = b64decode(m[1]); if (n) name = n; }
   return { proto: "ssr", server: host, port, name: name || ("SSR-" + host), raw: line };
 }
-function parseLink(line, sourceLabel, jpOnly) {
+function parseLink(line, sourceLabel, regionOnly) {
   const scheme = line.split("://")[0].toLowerCase();
   let n = null;
   if (["vless","trojan","hysteria2","hy2","hysteria","tuic"].includes(scheme)) {
@@ -243,7 +276,7 @@ function parseLink(line, sourceLabel, jpOnly) {
   } else return null;
   if (!n) return null;
   n.source = sourceLabel;
-  n.isJP = jpOnly || isJPName(n.name);
+  n.region = regionOnly || detectRegion(n.name);
   n.latency = null; // null=未测，-1=不通，>=0=毫秒
   return n;
 }
@@ -253,7 +286,7 @@ function parseSubscription(text, source) {
   plain.split("\n").forEach(line => {
     line = line.trim();
     if (!line || !line.includes("://")) return;
-    const n = parseLink(line, source.label, source.jpOnly);
+    const n = parseLink(line, source.label, source.regionOnly);
     if (n) out.push(n);
   });
   return out;
@@ -263,7 +296,7 @@ function mergeDedupe(lists) {
   lists.flat().forEach(n => {
     const k = n.proto + "|" + n.server.toLowerCase() + "|" + n.port;
     const old = best.get(k);
-    if (!old || (!old.isJP && n.isJP)) best.set(k, n);
+    if (!old || (old.region === "unknown" && n.region !== "unknown")) best.set(k, n);
   });
   return [...best.values()];
 }
@@ -432,7 +465,7 @@ function clashYAML(nodes, groupName) {
 // ================= 界面 =================
 const $ = id => document.getElementById(id);
 function visibleNodes() {
-  const list = onlyJP ? allNodes.filter(n => n.isJP) : allNodes;
+  const list = selectedRegion === "all" ? allNodes : allNodes.filter(n => n.region === selectedRegion);
   return sortByLatency(list);
 }
 function latClass(ms) {
@@ -466,9 +499,9 @@ function renderNodes() {
     </div></div>`).join("")
     + (list.length > 200 ? `<div class="muted">只显示前 200 个，导出包含全部 ${list.length} 个。</div>` : "")
     : `<span class="muted">还没有节点。</span>`;
-  const jp = allNodes.filter(n => n.isJP).length;
+  const regionName = REGIONS[selectedRegion].name;
   const ok = list.filter(n => (n.latency || -1) >= 0).length;
-  $("counts").textContent = `节点总数 ${allNodes.length} · 日本 ${jp} · 当前显示 ${list.length} 个 · 测速可用 ${ok} 个`;
+  $("counts").textContent = `节点总数 ${allNodes.length} · ${regionName} ${list.length} 个 · 测速可用 ${ok} 个`;
 }
 function escapeHtml(s) {
   return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -501,13 +534,18 @@ async function copyText(text, okMsg) {
   }
 }
 
-$("onlyJP").addEventListener("change", e => { onlyJP = e.target.checked; renderNodes(); refreshExportButtons(); });
+$("regionSel").value = selectedRegion;
+$("regionSel").addEventListener("change", e => {
+  selectedRegion = e.target.value;
+  localStorage.setItem("selectedRegion", selectedRegion);
+  renderNodes(); refreshExportButtons();
+});
 $("btnAddCustom").addEventListener("click", () => {
   const v = $("customURL").value.trim();
   if (!v) return;
   v.split("\n").map(s => s.trim()).filter(s => s.startsWith("http")).forEach(u => {
     if (!customSources.some(s => s.url === u)) {
-      customSources.push({ label: "自定义订阅", url: u, format: "base64", jpOnly: false, note: "用户添加" });
+      customSources.push({ label: "自定义订阅", url: u, format: "base64", regionOnly: null, note: "用户添加" });
     }
   });
   $("customURL").value = "";
@@ -535,12 +573,13 @@ $("btnFetch").addEventListener("click", async () => {
     }
   }));
   allNodes = mergeDedupe(lists);
-  allNodes.forEach(n => { if (isJPName(n.name)) n.isJP = true; });
+  allNodes.forEach(n => { if (n.region === "unknown") n.region = detectRegion(n.name); });
   renderSources(counts);
   renderNodes();
   refreshExportButtons();
-  const jp = allNodes.filter(n => n.isJP).length;
-  $("status").textContent = `拉取完成：共 ${allNodes.length} 个节点，其中日本 ${jp} 个。接下来点「测速并排序」。`;
+  const detail = ["japan","taiwan","hongKong","singapore","korea"]
+    .map(k => REGIONS[k].name + allNodes.filter(n => n.region === k).length).join(" / ");
+  $("status").textContent = `拉取完成：共 ${allNodes.length} 个节点，${detail}。接下来点「测速并排序」。`;
   $("btnFetch").disabled = false;
   $("btnTest").disabled = allNodes.length === 0;
 });
@@ -570,15 +609,15 @@ $("btnCopySub").addEventListener("click", () => {
   copyText(b64encode(subscriptionText(visibleNodes())), "订阅内容（base64）已复制，去小火箭添加订阅时粘贴");
 });
 $("btnDlSub").addEventListener("click", () => {
-  download("jp-nodes-sub.txt", subscriptionText(visibleNodes()));
+  download(REGIONS[selectedRegion].code + "-nodes-sub.txt", subscriptionText(visibleNodes()));
 });
 $("btnDlClash").addEventListener("click", () => {
-  const r = clashYAML(visibleNodes());
+  const r = clashYAML(visibleNodes(), REGIONS[selectedRegion].group);
   if (r.skipped > 0) alert("已生成 Clash 配置，" + r.skipped + " 个 Clash 不支持的节点已跳过（仍在订阅文件里）");
-  download("jp-nodes-clash.yaml", r.yaml);
+  download(REGIONS[selectedRegion].code + "-nodes-clash.yaml", r.yaml);
 });
 $("btnCopyClash").addEventListener("click", () => {
-  const r = clashYAML(visibleNodes());
+  const r = clashYAML(visibleNodes(), REGIONS[selectedRegion].group);
   copyText(r.yaml, "Clash 配置已复制");
 });
 
